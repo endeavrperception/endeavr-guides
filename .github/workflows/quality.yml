@@ -1,0 +1,44 @@
+name: Release checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  release:
+    name: Release checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install verification tools
+        run: |
+          python -m pip install ruff==0.17.7 bandit==1.9.4 mypy==2.4.1
+      - name: Lint, format and check the verification scripts
+        run: |
+          ruff check .github/quality
+          ruff format --check .github/quality
+          mypy --strict --follow-imports=skip .github/quality/site.py
+      - name: Fail on high severity security findings
+        run: bandit -q -lll -r  .github/quality
+      - name: Validate page structure, anchors, local links and byte budgets
+        run: |
+          python .github/quality/site.py
+          python -m zipfile -c site.zip site/
+          python -m zipfile -t site.zip
+      - name: Serve the verified static files and check HTTP responses in isolation
+        run: |
+          docker build -t site:ci .
+          docker run --rm --network none site:ci
