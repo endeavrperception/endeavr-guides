@@ -1,0 +1,6 @@
+**
+!.github/
+!.github/quality/
+!.github/quality/site.py
+!site/
+!site/*.html
